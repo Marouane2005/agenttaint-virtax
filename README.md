@@ -95,6 +95,8 @@ agenttaint-virtax audit --audit-dir ./artifacts --verify
 
 ### 2. Reproducible Live KVM Run on GitHub Actions
 
+**Successful live KVM run:** [https://github.com/Marouane2005/agenttaint-virtax/actions/runs/52615605145](https://github.com/Marouane2005/agenttaint-virtax/actions/runs/52615605145). This run executed real microVM sandboxed tool calls with `ALLOW_HOST`, `SANDBOX_MICROVM`, and `BLOCK` verdicts, verified warm snapshot clones, passed the live integration test, and verified the audit ledger.
+
 This repository includes [`.github/workflows/virtax-live.yml`](.github/workflows/virtax-live.yml), which boots a real single-node Virtax cluster on GitHub's `ubuntu-24.04` runner (kernel 7.0 with `CONFIG_MAPPING_DIRTY_HELPERS=y` and `/dev/kvm`), shrinks the storage pool to 6 GiB, runs the full live demo, warm snapshot benchmark, and `test_live_virtax.py`, and uploads the JSONL/SQLite audit ledger as workflow artifacts.
 
 ### 3. Local Unit Tests & Mock Mode (No KVM Required)
