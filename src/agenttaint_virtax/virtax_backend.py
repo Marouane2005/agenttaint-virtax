@@ -169,14 +169,19 @@ class VirtaxBackend:
         teardown_status = "skipped"
 
         try:
-            if request.use_warm_snapshot and request.image in self._warm_points:
+            if (
+                request.use_warm_snapshot
+                and request.image in self._warm_points
+                and request.cpus == 1
+                and request.memory_mib == 256
+            ):
+                # Clones inherit the template's size; Virtax rejects cpus and memory here.
+                # Requests with different resource limits boot a fresh microVM instead.
                 cloned_from_point = self._warm_points[request.image]
                 start_spec: Any = self.client.image.point(cloned_from_point)
                 arrival = self.client.machine.create(
                     start_spec,
                     name=machine_name,
-                    cpus=request.cpus,
-                    memory=request.memory_mib * virtax.MiB,
                     devices=[
                         virtax.NetDevice(
                             name="eth0",
@@ -299,9 +304,9 @@ class VirtaxBackend:
         return {
             "backend": self.name,
             "build": getattr(version, "build", str(version)),
-            "node_count": len(getattr(nodes, "nodes", []) or []),
-            "pool_total": getattr(pool, "total", None),
-            "pool_used": getattr(pool, "used", None),
+            "node_count": len(nodes.controls) + len(nodes.members),
+            "pool_total": sum(volume.size for volume in pool.volumes),
+            "pool_used": sum(volume.used for volume in pool.volumes),
         }
 
     def close(self) -> None:

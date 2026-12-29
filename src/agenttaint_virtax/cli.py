@@ -213,6 +213,21 @@ def _cmd_exec(args: argparse.Namespace) -> int:
         backend.close()
 
 
+def _check_benchmark(res, *, warm: bool) -> bool:
+    sbx = res.sandbox_result
+    if (
+        sbx is not None
+        and res.exit_code == 0
+        and sbx.machine_id
+        and sbx.teardown_status == "removed"
+        and (not warm or sbx.cloned_from_point)
+    ):
+        return True
+    detail = res.stderr or (sbx.error if sbx is not None else None) or "sandbox did not complete successfully"
+    print(f"Benchmark {'warm' if warm else 'cold'} run failed: {detail}", file=sys.stderr)
+    return False
+
+
 def _cmd_benchmark(args: argparse.Namespace) -> int:
     config = PolicyConfig.from_file(args.policy) if args.policy else PolicyConfig.default()
     policy = EscalationPolicyEngine(config)
@@ -220,6 +235,7 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
     ledger = _make_ledger(args.audit_dir)
     executor = ProvenanceSandboxExecutor(policy=policy, backend=backend, ledger=ledger)
     try:
+        failures = 0
         cold_boots: list[float] = []
         warm_boots: list[float] = []
         for i in range(args.count):
@@ -228,7 +244,9 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
                 {"command": f"echo bench-cold-{i}"},
                 use_warm_snapshot=False,
             )
-            if res.sandbox_result:
+            if not _check_benchmark(res, warm=False):
+                failures += 1
+            elif res.sandbox_result:
                 cold_boots.append(res.sandbox_result.boot_latency_ms)
 
         if args.warm_snapshot:
@@ -239,8 +257,11 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
                     {"command": f"echo bench-warm-{i}"},
                     use_warm_snapshot=True,
                 )
-                if res.sandbox_result:
+                if not _check_benchmark(res, warm=True):
+                    failures += 1
+                elif res.sandbox_result:
                     warm_boots.append(res.sandbox_result.boot_latency_ms)
+                    print(f"Warm clone: {res.sandbox_result.machine_id} from {res.sandbox_result.cloned_from_point}, teardown={res.sandbox_result.teardown_status}", file=sys.stderr)
 
         def stats(vals: list[float]) -> dict[str, float | None]:
             if not vals:
@@ -259,7 +280,7 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
             "warm_point_clone": stats(warm_boots),
         }
         print(json.dumps(report, indent=2))
-        return 0
+        return 1 if failures else 0
     finally:
         ledger.close()
         backend.close()

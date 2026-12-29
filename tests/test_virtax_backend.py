@@ -137,10 +137,11 @@ class _FakeVirtaxClient:
             return type("V", (), {"build": "0.1.26-test"})()
 
         def nodes(self) -> Any:
-            return type("N", (), {"nodes": ["worker-0"]})()
+            return type("N", (), {"controls": ("ctl-0",), "members": ("worker-0", "ingress-0")})()
 
         def pool(self) -> Any:
-            return type("P", (), {"total": 6 * virtax.GiB, "used": 128 * virtax.MiB})()
+            volume = type("Volume", (), {"size": 6 * virtax.GiB, "used": 128 * virtax.MiB})()
+            return type("P", (), {"volumes": (volume,), "reserve": 0})()
 
 
 def test_sanitize_guest_env_strips_secrets() -> None:
@@ -253,4 +254,17 @@ def test_virtax_backend_warm_snapshot_and_clone() -> None:
     )
     assert res.cloned_from_point == "pt_fake_1"
     assert res.teardown_status == "removed"
+    clone = [kw for name, kw in fake.calls if name == "machine.create"][-1]
+    assert "cpus" not in clone and "memory" not in clone
+    assert clone["devices"][0].egress is False
     assert any(c[0] == "image.point" and c[1]["point"] == "pt_fake_1" for c in fake.calls)
+
+def test_virtax_backend_cluster_info() -> None:
+    info = VirtaxBackend(client=_FakeVirtaxClient()).cluster_info()
+    assert info == {
+        "backend": "virtax",
+        "build": "0.1.26-test",
+        "node_count": 3,
+        "pool_total": 6 * virtax.GiB,
+        "pool_used": 128 * virtax.MiB,
+    }
