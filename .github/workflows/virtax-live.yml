@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths-ignore:
+      - README.md
 
 jobs:
   virtax-live-kvm:
@@ -57,34 +59,44 @@ jobs:
 
       - name: Install Virtax single-node cluster (6 GiB pool)
         run: |
+          set -euo pipefail
           mkdir -p /tmp/virtax-cluster
           cd /tmp/virtax-cluster
-          curl -fsSL https://storage.googleapis.com/virtax-releases/install-virtax-install.sh | sh
-          export PATH="$HOME/.local/bin:$PATH"
-          which virtax-install
+          curl -fsSL https://storage.googleapis.com/virtax-releases/install-virtax-install.sh -o install.sh
+          VIRTAX_VERSION=0.1.26 VIRTAX_INSTALL_DIR=/tmp/virtax-cluster sh install.sh
+          echo /tmp/virtax-cluster >> "$GITHUB_PATH"
+          export PATH="/tmp/virtax-cluster:$PATH"
           virtax-install init --example single-node
 
-          python3 - <<'PY'
-          import os, re
+          python3 - "$PWD/cluster.toml" <<'PY'
+          import getpass, os, re, sys, tomllib
           from pathlib import Path
 
           ip = os.environ["PRIMARY_IP"]
           nic = os.environ["OUTSIDE_NIC"]
-          user = os.environ["USER"]
+          user = getpass.getuser()
 
-          p = Path("cluster.toml")
+          p = Path(sys.argv[1])
           txt = p.read_text(encoding="utf-8")
-          # Replace placeholder host/IP/NIC/pool size from single-node starter template
-          txt = re.sub(r'sshs*=s*"[^"]*"', f'ssh = "{user}@{ip}"', txt)
-          txt = re.sub(r'ats*=s*"[^"]*"', f'at = "{ip}"', txt)
-          txt = re.sub(r'blockss*=s*["[^"]*"]', f'blocks = ["{ip}/32"]', txt)
-          txt = re.sub(r'addressess*=s*["[^"]*"]', f'addresses = ["{ip}"]', txt)
-          txt = re.sub(r'outsides*=s*"[^"]*"', f'outside = "{nic}"', txt)
-          txt = re.sub(r'sizes*=s*"64GiB"', 'size = "6GiB"', txt)
-          txt = re.sub(r'sizes*=s*"64G"', 'size = "6G"', txt)
+
+          def replace(old, new):
+              global txt
+              pattern = "^" + re.escape(old) + "$"
+              txt, n = re.subn(pattern, lambda m: new, txt, flags=re.MULTILINE)
+              if n == 0:
+                  raise SystemExit(f"Expected setting not found in cluster.toml: {old}")
+
+          replace('version = "latest"', 'version = "0.1.26"')
+          replace('ssh = "ubuntu@192.0.2.10"', f'ssh = "{user}@{ip}"')
+          replace('at = "192.0.2.10"', f'at = "{ip}"')
+          replace('blocks = ["192.0.2.10/32"]', f'blocks = ["{ip}/32"]')
+          replace('addresses = ["192.0.2.10"]', f'addresses = ["{ip}"]')
+          replace('outside = "eth0"', f'outside = "{nic}"')
+          replace('size = "64GiB"', 'size = "6GiB"')
+          tomllib.loads(txt)
           p.write_text(txt, encoding="utf-8")
           print("=== Generated cluster.toml ===")
-          print(txt)
+          print("\n".join(line for line in txt.splitlines() if line and not line.startswith("#")))
           PY
 
           virtax-install up cluster.toml --dry-run
@@ -96,20 +108,34 @@ jobs:
 
       - name: Install agenttaint-virtax
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ".[dev]" "virtax==0.1.26"
 
       - name: Run live Virtax microVM demo, benchmark, and integration tests
         run: |
+          set -euo pipefail
           mkdir -p ./artifacts
-          export VIRTAX_API="$PRIMARY_IP"
+          export VIRTAX_API="$PRIMARY_IP:7400"
           export VIRTAX_API_KEY="$(cat /tmp/virtax-cluster/.virtax-state/api-key)"
+          echo "::add-mask::$VIRTAX_API_KEY"
+          test -n "$VIRTAX_API_KEY"
 
-          set -o pipefail
           agenttaint-virtax demo --backend virtax --audit-dir ./artifacts 2>&1 | tee ./artifacts/demo-live.log
           agenttaint-virtax benchmark --backend virtax --count 2 --warm-snapshot --audit-dir ./artifacts 2>&1 | tee ./artifacts/benchmark-live.log
           pytest tests/test_live_virtax.py -v -s 2>&1 | tee ./artifacts/pytest-live.log
           agenttaint-virtax audit --audit-dir ./artifacts --verify 2>&1 | tee ./artifacts/audit-verify.json
+
+      - name: Show Virtax diagnostics on failure
+        if: failure()
+        run: |
+          if [ -r /tmp/virtax-cluster/.virtax-state/api-key ]; then
+            echo "::add-mask::$(cat /tmp/virtax-cluster/.virtax-state/api-key)"
+          fi
+          df -h /
+          free -h
+          lsmod || true
+          systemctl list-units --all 'virtax*' --no-pager || true
+          sudo journalctl --no-pager -n 100 -u 'virtax*' 2>&1 | cut -c1-2000 || true
+          sudo dmesg --time-format=none 2>/dev/null | tail -n 40 || true
 
       - name: Upload live KVM logs and audit ledger artifacts
         if: always()
