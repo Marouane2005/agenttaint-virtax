@@ -102,6 +102,12 @@ jobs:
           virtax-install up cluster.toml --dry-run
           virtax-install up cluster.toml
 
+      - name: Allow microVM network forwarding
+        run: |
+          if sudo iptables -nL DOCKER-USER >/dev/null 2>&1; then CHAIN=DOCKER-USER; else CHAIN=FORWARD; fi
+          sudo iptables -I "$CHAIN" -s 10.64.0.0/10 -j ACCEPT
+          sudo iptables -I "$CHAIN" -d 10.64.0.0/10 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -114,7 +120,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ./artifacts
-          export VIRTAX_API="$PRIMARY_IP:7400"
+          # The Python SDK takes a bare host address and uses port 7400 automatically.
+          export VIRTAX_API="$PRIMARY_IP"
           export VIRTAX_API_KEY="$(cat /tmp/virtax-cluster/.virtax-state/api-key)"
           echo "::add-mask::$VIRTAX_API_KEY"
           test -n "$VIRTAX_API_KEY"
