@@ -53,6 +53,10 @@ AI agents routinely ingest untrusted data (web pages, emails, GitHub issues, ext
    - Deterministic `finally:` teardown (`client.machine.stop` + `client.machine.remove(disks="boot")`)
 3. **`BLOCK`**: High-risk exfiltration attempts (e.g. `INTERNAL` secret-tainted data sent to an external sink, untrusted-tainted destination URLs/recipients, or forbidden shell patterns such as `curl | sh`) are blocked before any microVM or host process launches.
 
+## Demo Video
+
+[Watch the 103-second captioned demo](media/demo.mp4), showing actual output from the [successful live KVM run](https://github.com/Marouane2005/agenttaint-virtax/actions/runs/52615605145).
+
 ## Pre-Existing Code vs. Built for the Virtax Holiday Hackathon
 
 In accordance with the Virtax Holiday Hackathon rules, this repository explicitly separates pre-existing code from new work:
