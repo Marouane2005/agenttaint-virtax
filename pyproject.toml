@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agenttaint-virtax"
+version = "0.1.0"
+description = "Provenance-gated disposable Virtax microVM sandboxing for AI agent tool calls"
+readme = "README.md"
+license = "Apache-2.0"
+authors = [
+  { name = "Marouane El Aasri", email = "maroozi2018@gmail.com" },
+]
+requires-python = ">=3.12"
+dependencies = [
+  "agenttaint==1.0.2",
+  "virtax>=0.1.22",
+  "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+]
+
+[project.scripts]
+agenttaint-virtax = "agenttaint_virtax.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

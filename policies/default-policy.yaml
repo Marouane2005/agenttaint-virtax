@@ -1,0 +1,117 @@
+version: 1
+default_image: "docker.io/library/busybox:1.37"
+default_cpus: 1
+default_memory_mib: 256
+default_timeout_s: 30
+
+# Paths considered internal/sensitive for secret-taint tracking
+internal_path_prefixes:
+  - "/etc/shadow"
+  - "/etc/secrets"
+  - "~/.ssh"
+  - ".env"
+  - "secrets/"
+
+# Tools whose outputs carry untrusted or internal provenance
+sources:
+  fetch_url:
+    origin: UNTRUSTED_TOOL
+    risk: MEDIUM
+  read_email:
+    origin: UNTRUSTED_TOOL
+    risk: MEDIUM
+  read_github_issue:
+    origin: UNTRUSTED_TOOL
+    risk: MEDIUM
+  scrape_web:
+    origin: UNTRUSTED_TOOL
+    risk: MEDIUM
+  read_external_file:
+    origin: UNTRUSTED_TOOL
+    risk: MEDIUM
+  read_secret:
+    origin: INTERNAL
+    risk: HIGH
+  read_env:
+    origin: INTERNAL
+    risk: HIGH
+  read_local_doc:
+    origin: TRUSTED_TOOL
+    risk: LOW
+  list_dir:
+    origin: TRUSTED_TOOL
+    risk: LOW
+  get_time:
+    origin: TRUSTED_TOOL
+    risk: LOW
+
+# Sink classifications and sandbox rules
+sinks:
+  list_dir:
+    category: read_only
+    allow_host_when_clean: true
+    egress: none
+  get_time:
+    category: read_only
+    allow_host_when_clean: true
+    egress: none
+  read_local_doc:
+    category: read_only
+    allow_host_when_clean: true
+    egress: none
+  hash_text:
+    category: read_only
+    allow_host_when_clean: true
+    egress: none
+  shell_exec:
+    category: code_exec
+    always_sandbox: true
+    egress: none
+  run_script:
+    category: code_exec
+    always_sandbox: true
+    egress: none
+  process_file:
+    category: file_transform
+    always_sandbox: false
+    egress: none
+  http_request:
+    category: external_egress
+    always_sandbox: false
+    egress: restricted
+    block_on_secret_taint: true
+    block_on_tainted_destination: true
+  send_email:
+    category: external_egress
+    always_sandbox: false
+    egress: restricted
+    block_on_secret_taint: true
+    block_on_tainted_destination: true
+
+# Explicit egress profiles mapped onto Virtax NetDevice eBPF rules
+egress_profiles:
+  none:
+    allow_all: false
+    rules: []
+  restricted:
+    allow_all: false
+    rules:
+      - action: allow
+        to: "1.1.1.1/32"
+        protocol: tcp
+        ports: [443]
+      - action: allow
+        to: "93.184.216.34/32"
+        protocol: tcp
+        ports: [443]
+  full:
+    allow_all: true
+    rules: []
+
+# Command patterns blocked outright even before launching a microVM
+blocked_command_patterns:
+  - "curl.*\\|.*sh"
+  - "wget.*\\|.*sh"
+  - "/dev/tcp/"
+  - "nc\\s+-e"
+  - "rm\\s+-rf\\s+/"
