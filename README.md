@@ -1,5 +1,7 @@
 # AgentTaint Virtax
 
+The full AgentTaint kernel behind this entry is available in [AgentTaint v2](https://github.com/Marouane2005/AgentTaint/tree/v2).
+
 **Provenance-gated disposable microVM sandboxing for AI agent tool calls**, built on [Virtax](https://virtax.dev) and [AgentTaint](https://pypi.org/project/agenttaint/) (`agenttaint==1.0.2`).
 
 ## What It Does
