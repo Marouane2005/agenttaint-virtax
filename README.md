@@ -1,6 +1,6 @@
 # AgentTaint Virtax
 
-The full AgentTaint kernel behind this entry is available in [AgentTaint v2](https://github.com/Marouane2005/AgentTaint/tree/v2).
+**Full AgentTaint kernel:** [AgentTaint v2](https://github.com/Marouane2005/AgentTaint/tree/v2) · **2,000+ PyPI downloads** ([PyPI](https://pypi.org/project/agenttaint/))
 
 **Provenance-gated disposable microVM sandboxing for AI agent tool calls**, built on [Virtax](https://virtax.dev) and [AgentTaint](https://pypi.org/project/agenttaint/) (`agenttaint==1.0.2`).
 
@@ -55,9 +55,37 @@ AI agents routinely ingest untrusted data (web pages, emails, GitHub issues, ext
    - Deterministic `finally:` teardown (`client.machine.stop` + `client.machine.remove(disks="boot")`)
 3. **`BLOCK`**: High-risk exfiltration attempts (e.g. `INTERNAL` secret-tainted data sent to an external sink, untrusted-tainted destination URLs/recipients, or forbidden shell patterns such as `curl | sh`) are blocked before any microVM or host process launches.
 
-## Demo Video
+## Demo Videos
 
-[Watch the 103-second captioned demo](media/demo.mp4), showing actual output from the [successful live KVM run](https://github.com/Marouane2005/agenttaint-virtax/actions/runs/52615605145).
+- [**Virtax demo**](media/demo.mp4) (1:43, captioned): this entry's functional demo, showing actual output from the [successful live KVM run](https://github.com/Marouane2005/agenttaint-virtax/actions/runs/52615605145).
+- [**Latest AgentTaint walkthrough**](media/agenttaint-demo-full.mp4) (2:32, [transcript](media/agenttaint-demo-full.srt)): a hidden instruction in an invoice email makes an unprotected MCP agent forward the invoice to an attacker. Behind the AgentTaint proxy, the same forward is blocked while a legitimate internal copy is allowed, and every decision is recorded. This is a deterministic replay with a scripted model.
+- [**Latest AgentTaint walkthrough, short cut**](media/agenttaint-demo-short.mp4) (0:49, [transcript](media/agenttaint-demo-short.srt)): highlights of the same replay.
+
+## AgentTaint v2 Kernel
+
+[AgentTaint v2](https://github.com/Marouane2005/AgentTaint/tree/v2) is the separate Rust security kernel built around the same provenance approach. This Virtax entry runs on the published Python package `agenttaint==1.0.2`; it does not bundle the v2 kernel.
+
+- **Provenance firewall:** tracks where MCP tool-call arguments and HTTP requests came from, and uses default-deny policies to allow, block, or hold actions for one-time human approval.
+- **Custom and signed policies:** custom policies in Cedar or the AgentTaint policy language, signed policy bundles, capability tokens, and multi-agent sessions.
+- **Budgets:** capabilities can limit tokens, money, and network bytes for an agent and for everyone it starts. When a budget is used up, further actions are held.
+- **Policy simulation:** decisions can be simulated from the command line and in an editor before a gateway uses a policy.
+- **Auditing and replay:** a hash-chained audit log with signed checkpoints, optional protection of log contents, external witness and timestamp anchoring, session replay, and exports for auditors and SIEMs.
+- **Sandboxes:** process, eBPF, and microVM sandboxes for running commands.
+- **REWIND recovery:** journals calls before forwarding them, surfaces calls whose outcome is unknown after a crash, and supports compensation without automatically repeating a call.
+- **Fleet dashboard and SDKs:** a dashboard for answering held calls and stopping sessions across gateways, with SDKs for Python, TypeScript, and Go.
+
+Local verification of v2 commit [4df7d69](https://github.com/Marouane2005/AgentTaint/commit/4df7d69536a774e121c78b272a281a83e1b54440) on 2 Jan 2027:
+
+| Suite | Result |
+| --- | --- |
+| Rust workspace | 532 passed, 30 skipped |
+| Python SDK (Python 3.12, reference tests) | 820 passed, 1 skipped |
+| Python SDK (Python 3.12, MCP client tests) | 515 passed, 2 skipped |
+| Python SDK (Python 3.10) | 507 passed, 3 skipped |
+| TypeScript SDK | 454 passed |
+| Go SDK (race detector) | 31 passed |
+
+The Python runs overlap and are not added together. The [GitHub CI run for this commit](https://github.com/Marouane2005/AgentTaint/actions/runs/53286369743) still reports failures in the `check`, `release`, `benchmark`, and `sandbox-ebpf` jobs, with several other per-crate jobs cancelled.
 
 ## Pre-Existing Code vs. Built for the Virtax Holiday Hackathon
 
@@ -106,6 +134,8 @@ agenttaint-virtax audit --audit-dir ./artifacts --verify
 This repository includes [`.github/workflows/virtax-live.yml`](.github/workflows/virtax-live.yml), which boots a real single-node Virtax cluster on GitHub's `ubuntu-24.04` runner (kernel 7.0 with `CONFIG_MAPPING_DIRTY_HELPERS=y` and `/dev/kvm`), shrinks the storage pool to 6 GiB, runs the full live demo, warm snapshot benchmark, and `test_live_virtax.py`, and uploads the JSONL/SQLite audit ledger as workflow artifacts.
 
 ### 3. Local Unit Tests & Mock Mode (No KVM Required)
+
+This entry has 19 unit tests passing locally.
 
 ```bash
 pip install -e ".[dev]"
